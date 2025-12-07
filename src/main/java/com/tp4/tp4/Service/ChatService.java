@@ -1,44 +1,56 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.tp4.tp4.Service;
 
-/**
- *
- * @author sabrine
- */
-import com.tp4.tp4.dal.MessageDao;
+import com.tp4.tp4.Model.Message;
+import com.tp4.tp4.Model.User;
 import com.tp4.tp4.Model.MessageDTO;
-
-
+import com.tp4.tp4.Repository.MessageRepository;
+import com.tp4.tp4.Repository.UserRepository;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 public class ChatService {
 
-    private final MessageDao messageDao;
+    private final MessageRepository messageRepository;
+    private final UserRepository userRepository;
 
-    public ChatService(MessageDao messageDao) {
-        this.messageDao = messageDao;
+    public ChatService(MessageRepository messageRepository, UserRepository userRepository) {
+        this.messageRepository = messageRepository;
+        this.userRepository = userRepository;
     }
-
 
     public void send(MessageDTO msg) {
-        messageDao.send(msg);
+        User sender = userRepository.findByUsername(msg.getAuthor());
+        User receiver = userRepository.findByUsername(msg.getTo());
+
+        // Créer les utilisateurs s'ils n'existent pas
+        if (sender == null) {
+            sender = userRepository.save(new User(msg.getAuthor()));
+        }
+        if (receiver == null) {
+            receiver = userRepository.save(new User(msg.getTo()));
+        }
+
+        Message message = new Message(sender, receiver, msg.getContent());
+        messageRepository.save(message);
     }
 
-    
-    public MessageDTO receive(String receiver) throws InterruptedException {
-        return messageDao.receiveBlocking(receiver);
-    }
+    public MessageDTO receive(String receiverUsername) {
+        User receiver = userRepository.findByUsername(receiverUsername);
+        if (receiver == null) return null;
 
-   
-    public MessageDTO receive(String receiver, long timeoutMs) throws InterruptedException {
-        return messageDao.receiveWithTimeout(receiver, timeoutMs);
+        List<Message> messages = messageRepository.findByReceiverOrderByTimestampAsc(receiver);
+        if (messages.isEmpty()) return null;
+
+        Message message = messages.get(0);
+        // Optionnel : supprimer le message après lecture
+        messageRepository.delete(message);
+
+        return new MessageDTO(
+                message.getSender().getUsername(),
+                message.getReceiver().getUsername(),
+                message.getContent()
+        );
     }
 }
-
-
-
-
